@@ -1,0 +1,24 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.venv/
+venv/
+.pytest_cache/
+
+# PyInstaller build artifacts (publish .exe via GitHub Releases instead)
+build/
+dist/
+*.spec
+
+# Security: never commit generated VPN servers, private keys, certs, or .ovpn profiles
+vpn-server/
+*.ovpn
+*.key
+*.crt
+*.pem
+*.log
+*.pid
+ccd/
+index.json

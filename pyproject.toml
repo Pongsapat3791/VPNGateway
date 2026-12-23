@@ -1,0 +1,25 @@
+[build-system]
+requires = ["setuptools>=68.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "ctf-ovpn"
+version = "1.0.0"
+description = "Cross-platform OpenVPN server/client split-tunnel manager with modern GUI for CTF labs"
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = [
+    "cryptography>=42.0",
+]
+
+[project.scripts]
+ctf-ovpn = "ctf_ovpn.cli:main"
+
+[project.gui-scripts]
+ctf-ovpn-gui = "ctf_ovpn.gui:launch_gui"
+
+[tool.setuptools.packages.find]
+include = ["ctf_ovpn*"]
+
+[tool.setuptools.package-data]
+ctf_ovpn = ["gui_static/*"]

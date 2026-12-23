@@ -1,0 +1,484 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="ctf-token" content="__CTF_TOKEN__" />
+  <title>VPNGateway — CTF OpenVPN Split-Tunnel</title>
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Sidebar -->
+    <aside class="sidebar">
+      <div class="brand">
+        <div class="brand-logo" aria-hidden="true">
+          <svg viewBox="0 0 28 28" width="24" height="24" fill="none">
+            <path d="M14 2.5L4.5 6.8V13.6C4.5 19.7 8.5 24.7 14 26.2C19.5 24.7 23.5 19.7 23.5 13.6V6.8L14 2.5Z" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>
+            <path d="M9.5 14.5H13.5L16.5 10.5H19.5M13.5 14.5L16.5 18.5H19.5" stroke="#10B981" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+        </div>
+        <div class="brand-text">
+          <div class="brand-title">VPNGateway</div>
+          <div class="brand-sub" id="app-version">v1.0.0</div>
+        </div>
+      </div>
+
+      <div class="sidebar-status" id="sidebar-vpn-pill">
+        <span class="dot dot-idle" id="sidebar-dot"></span>
+        <span id="sidebar-status-text">ยังไม่เชื่อมต่อ</span>
+      </div>
+
+      <nav class="nav" aria-label="Primary">
+        <button class="nav-item active" data-tab="overview">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>
+          <span data-i18n="nav.overview">ภาพรวม</span>
+        </button>
+        <button class="nav-item" data-tab="client">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 2L4 6v6c0 5 3.4 9.7 8 11 4.6-1.3 8-6 8-11V6l-8-4z"/><path d="M9 12l2 2 4-4"/></svg>
+          <span data-i18n="nav.client">เชื่อมต่อ .ovpn</span>
+        </button>
+        <button class="nav-item" data-tab="server">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="18" height="6" rx="2"/><rect x="3" y="14" width="18" height="6" rx="2"/><circle cx="7" cy="7" r="1"/><circle cx="7" cy="17" r="1"/></svg>
+          <span data-i18n="nav.server">เซิร์ฟเวอร์ &amp; ออก .ovpn</span>
+        </button>
+        <button class="nav-item" data-tab="network">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 12h4l3-7 4 14 3-7h4"/></svg>
+          <span data-i18n="nav.network">Ping &amp; เครือข่าย</span>
+        </button>
+        <button class="nav-item" data-tab="doctor">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M9 12l2 2 4-4"/><circle cx="12" cy="12" r="9"/></svg>
+          <span data-i18n="nav.doctor">ตรวจระบบ (Doctor)</span>
+        </button>
+      </nav>
+
+      <div class="sidebar-footer">
+        <div class="env-badges" id="env-badges"></div>
+        <div class="sidebar-actions">
+          <button class="btn-lang" id="btn-lang" title="Toggle Thai / English">TH / EN</button>
+          <button class="btn-ghost btn-sm danger-text" id="btn-shutdown" data-i18n="nav.exit">ปิดโปรแกรม</button>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Main Content -->
+    <main class="main">
+      <!-- Topbar -->
+      <header class="topbar">
+        <div>
+          <h1 class="page-title" id="page-title">ภาพรวมระบบ</h1>
+          <p class="page-sub" id="page-sub">Split-Tunnel OpenVPN สำหรับ CTF Lab — ping เข้า Lab ได้และยังคุยกับวง LAN เดิมได้</p>
+        </div>
+        <div class="topbar-right">
+          <span class="chip chip-muted" id="top-lan-chip">LAN: —</span>
+          <button class="btn btn-secondary btn-sm" id="btn-refresh">
+            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/></svg>
+            <span data-i18n="common.refresh">รีเฟรช</span>
+          </button>
+        </div>
+      </header>
+
+      <!-- Prerequisite Banner (shown when OpenVPN missing or not Admin) -->
+      <div class="prereq-banner" id="prereq-banner" hidden>
+        <div class="prereq-text">
+          <strong id="prereq-title">ต้องตั้งค่าเพิ่มเติมก่อนเชื่อมต่อ VPN</strong>
+          <span id="prereq-desc"></span>
+        </div>
+        <div class="prereq-actions">
+          <button class="btn btn-primary btn-sm" id="btn-install-ovpn" hidden>ติดตั้ง OpenVPN (winget)</button>
+          <button class="btn btn-secondary btn-sm" id="btn-relaunch-admin" hidden>เปิดใหม่แบบ Administrator</button>
+          <button class="btn btn-secondary btn-sm" id="btn-prereq-recheck">ตรวจหาใหม่</button>
+        </div>
+      </div>
+
+      <!-- TAB: OVERVIEW -->
+      <section class="tab-panel active" id="tab-overview">
+        <div class="hero-card">
+          <div class="hero-left">
+            <div class="hero-eyebrow" data-i18n="ov.eyebrow">สถานะ SPLIT-TUNNEL GATEWAY</div>
+            <div class="hero-status-row">
+              <span class="dot dot-lg dot-idle" id="hero-dot"></span>
+              <h2 id="hero-status-title">พร้อมเชื่อมต่อ</h2>
+            </div>
+            <p class="hero-meta" id="hero-meta">วง LAN และ Default Gateway ของคุณได้รับการป้องกันจาก redirect-gateway</p>
+            <div class="hero-actions">
+              <button class="btn btn-primary" data-goto="client" data-i18n="ov.openClient">นำเข้าไฟล์ .ovpn</button>
+              <button class="btn btn-secondary" data-goto="server" data-i18n="ov.openServer">จัดการ Server / ออกไฟล์</button>
+              <button class="btn btn-secondary" id="btn-quick-ping" data-i18n="ov.pingLan">ทดสอบ Ping LAN</button>
+            </div>
+          </div>
+
+          <!-- Split-Tunnel Live SVG Diagram -->
+          <div class="topology-wrap">
+            <svg viewBox="0 0 460 196" class="topology-svg" id="topology-svg" role="img" aria-label="Split-Tunnel Routing Diagram">
+              <!-- Client Box -->
+              <rect x="14" y="64" width="116" height="68" rx="12" class="topo-node topo-client" />
+              <text x="72" y="92" text-anchor="middle" class="topo-label">เครื่องของคุณ</text>
+              <text x="72" y="112" text-anchor="middle" class="topo-sub" id="topo-local-ip">—</text>
+
+              <!-- LAN Path (top, always emerald) -->
+              <path d="M130 82 C190 82, 190 42, 260 42" class="topo-line topo-lan" id="topo-lan-line" />
+              <text x="195" y="34" text-anchor="middle" class="topo-tag topo-tag-lan">LAN / Internet</text>
+
+              <!-- LAN Gateway Box -->
+              <rect x="260" y="14" width="184" height="56" rx="12" class="topo-node topo-lan-box" />
+              <text x="352" y="38" text-anchor="middle" class="topo-label">LAN Gateway</text>
+              <text x="352" y="56" text-anchor="middle" class="topo-sub" id="topo-gw-ip">—</text>
+
+              <!-- VPN Path (bottom, cyan dashed when idle, animated when connected) -->
+              <path d="M130 116 C190 116, 190 152, 260 152" class="topo-line topo-vpn" id="topo-vpn-line" />
+              <text x="195" y="172" text-anchor="middle" class="topo-tag topo-tag-vpn" id="topo-vpn-label">VPN (tun)</text>
+
+              <!-- CTF Lab Box -->
+              <rect x="260" y="124" width="184" height="56" rx="12" class="topo-node topo-vpn-box" id="topo-vpn-box" />
+              <text x="352" y="148" text-anchor="middle" class="topo-label">CTF Lab Subnet</text>
+              <text x="352" y="166" text-anchor="middle" class="topo-sub" id="topo-lab-info">รอเชื่อมต่อ .ovpn</text>
+            </svg>
+          </div>
+        </div>
+
+        <div class="kpi-grid">
+          <div class="kpi-card">
+            <div class="kpi-label" data-i18n="kpi.gateway">LAN Gateway</div>
+            <div class="kpi-value mono" id="kpi-gw">—</div>
+            <div class="kpi-hint" id="kpi-gw-iface">—</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label" data-i18n="kpi.ovpn">OpenVPN Engine</div>
+            <div class="kpi-value" id="kpi-ovpn">—</div>
+            <div class="kpi-hint" id="kpi-ovpn-hint">—</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label" data-i18n="kpi.tunnel">Assigned VPN IP</div>
+            <div class="kpi-value mono" id="kpi-tunnel-ip">—</div>
+            <div class="kpi-hint" id="kpi-tunnel-hint">Split-Tunnel Standby</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label" data-i18n="kpi.priv">สิทธิ์การรัน</div>
+            <div class="kpi-value" id="kpi-priv">—</div>
+            <div class="kpi-hint" id="kpi-priv-hint">—</div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <h3 data-i18n="ov.recentLogs">Activity Log ล่าสุด</h3>
+            <button class="btn-ghost btn-sm" data-goto="client" data-i18n="ov.viewAll">ดูทั้งหมด →</button>
+          </div>
+          <div class="log-box log-box-compact" id="overview-log"></div>
+        </div>
+      </section>
+
+      <!-- TAB: CLIENT -->
+      <section class="tab-panel" id="tab-client">
+        <div class="two-col">
+          <!-- Left: Dropzone + Options -->
+          <div class="card">
+            <div class="card-head">
+              <h3 data-i18n="cli.importTitle">นำเข้าไฟล์ .ovpn</h3>
+              <span class="chip chip-emerald" data-i18n="cli.safeBadge">ไม่แก้ไฟล์ต้นฉบับ</span>
+            </div>
+
+            <div class="dropzone" id="ovpn-dropzone" tabindex="0">
+              <input type="file" id="ovpn-file-input" accept=".ovpn,.conf,.txt" hidden />
+              <div class="drop-icon">
+                <svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 16V4m0 0l-4 4m4-4l4 4"/><path d="M4 16v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/></svg>
+              </div>
+              <div class="drop-title" id="drop-filename" data-i18n="cli.dropTitle">ลากไฟล์ .ovpn มาวางที่นี่ หรือคลิกเพื่อเลือกไฟล์</div>
+              <div class="drop-sub" data-i18n="cli.dropSub">รองรับทั้งไฟล์จาก Server ของคุณ, Hack The Box, TryHackMe และ OffSec</div>
+            </div>
+
+            <div class="form-grid mt-16">
+              <label class="switch-row">
+                <span>
+                  <strong data-i18n="cli.keepDns">คงค่า DNS ของวง LAN เดิม</strong>
+                  <small data-i18n="cli.keepDnsSub">บล็อก dhcp-option DNS เพื่อกันเน็ต/LAN ชื่อหาย</small>
+                </span>
+                <input type="checkbox" class="toggle" id="opt-keep-dns" checked />
+              </label>
+
+              <label class="switch-row">
+                <span>
+                  <strong data-i18n="cli.noPull">ไม่รับ route จาก Server (route-nopull)</strong>
+                  <small data-i18n="cli.noPullSub">ใช้เมื่ออยากกำหนด Lab CIDR เองทั้งหมด</small>
+                </span>
+                <input type="checkbox" class="toggle" id="opt-no-pull" />
+              </label>
+
+              <label class="switch-row">
+                <span>
+                  <strong data-i18n="cli.allowScripts">อนุญาต script/plugin ในไฟล์</strong>
+                  <small data-i18n="cli.allowScriptsSub">ปิดไว้เพื่อความปลอดภัยเมื่อใช้ไฟล์จากภายนอก</small>
+                </span>
+                <input type="checkbox" class="toggle" id="opt-allow-scripts" />
+              </label>
+
+              <div class="field">
+                <label for="opt-lab-cidrs" data-i18n="cli.labCidrs">CTF Lab CIDRs เพิ่มเติม (คั่นด้วย ,)</label>
+                <input type="text" id="opt-lab-cidrs" class="input mono" placeholder="เช่น 10.10.0.0/16, 172.20.0.0/24" />
+              </div>
+
+              <div class="field">
+                <label for="opt-keep-lan" data-i18n="cli.keepLan">วง LAN/VLAN เพิ่มเติมที่ต้องออก Gateway เดิม</label>
+                <input type="text" id="opt-keep-lan" class="input mono" placeholder="เช่น 192.168.10.0/24" />
+              </div>
+
+              <div class="field">
+                <label for="opt-ping-targets" data-i18n="cli.pingTargets">Ping IP เป้าหมายอัตโนมัติหลังต่อติด</label>
+                <input type="text" id="opt-ping-targets" class="input mono" placeholder="เช่น 10.8.0.1, 10.10.10.10" />
+              </div>
+
+              <div class="form-two" id="auth-creds-wrap" hidden>
+                <div class="field">
+                  <label for="opt-auth-user">VPN Username (ถ้าต้องใช้)</label>
+                  <input type="text" id="opt-auth-user" class="input mono" autocomplete="off" />
+                </div>
+                <div class="field">
+                  <label for="opt-auth-pass">VPN Password (ถ้าต้องใช้)</label>
+                  <input type="password" id="opt-auth-pass" class="input mono" autocomplete="off" />
+                </div>
+              </div>
+            </div>
+
+            <div class="btn-row mt-16">
+              <button class="btn btn-primary" id="btn-connect" data-i18n="cli.connect">เชื่อมต่อ Split-Tunnel</button>
+              <button class="btn btn-danger" id="btn-disconnect" hidden data-i18n="cli.disconnect">ตัดการเชื่อมต่อ</button>
+              <button class="btn btn-secondary" id="btn-dry-run" data-i18n="cli.dryRun">Dry-Run</button>
+              <button class="btn btn-secondary" id="btn-download-split" data-i18n="cli.saveSplit">บันทึก *-split.ovpn</button>
+            </div>
+          </div>
+
+          <!-- Right: Live Sanitize Report -->
+          <div class="card">
+            <div class="card-head">
+              <h3 data-i18n="cli.inspectTitle">ผลการวิเคราะห์ Split-Tunnel</h3>
+              <button class="btn-ghost btn-sm" id="btn-preview-ovpn" disabled data-i18n="cli.preview">ดูโค้ดที่ปรับแล้ว</button>
+            </div>
+
+            <div id="inspect-empty" class="empty-state" data-i18n="cli.emptyInspect">
+              นำเข้าไฟล์ .ovpn ทางซ้ายเพื่อตรวจสอบ redirect-gateway, script hooks และการชนกับวง LAN
+            </div>
+
+            <div id="inspect-results" hidden>
+              <div class="meta-strip" id="inspect-meta"></div>
+              <div id="inspect-overlap-alert" class="alert alert-warn" hidden></div>
+
+              <div class="diff-section">
+                <div class="diff-label text-rose" data-i18n="cli.removed">รายการที่ถูกตัดออกเพื่อความปลอดภัย</div>
+                <div class="chip-list" id="inspect-removed"></div>
+              </div>
+
+              <div class="diff-section">
+                <div class="diff-label text-emerald" data-i18n="cli.added">Directive Split-Tunnel ที่เพิ่มให้</div>
+                <div class="chip-list" id="inspect-added"></div>
+              </div>
+
+              <div class="diff-section" id="inspect-warn-wrap" hidden>
+                <div class="diff-label text-amber" data-i18n="cli.warnings">คำเตือน</div>
+                <ul class="warn-list" id="inspect-warnings"></ul>
+              </div>
+
+              <div class="diff-section" id="verify-wrap" hidden>
+                <div class="diff-label text-cyan" data-i18n="cli.verify">ผลการตรวจหลังเชื่อมต่อ</div>
+                <div class="verify-grid" id="verify-grid"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="card mt-16">
+          <div class="card-head">
+            <h3 data-i18n="cli.liveLog">Live OpenVPN Console</h3>
+            <div class="btn-row-tight">
+              <button class="btn-ghost btn-sm" id="btn-copy-logs" data-i18n="common.copy">คัดลอก</button>
+              <button class="btn-ghost btn-sm" id="btn-clear-logs" data-i18n="common.clear">ล้าง</button>
+            </div>
+          </div>
+          <div class="log-box" id="client-log"></div>
+        </div>
+      </section>
+
+      <!-- TAB: SERVER -->
+      <section class="tab-panel" id="tab-server">
+        <div class="two-col">
+          <div class="card">
+            <div class="card-head">
+              <h3 data-i18n="srv.setupTitle">ตั้งค่า OpenVPN Server &amp; PKI</h3>
+              <button class="btn-ghost btn-sm" id="btn-srv-open-dir" data-i18n="srv.openDir">เปิดโฟลเดอร์</button>
+            </div>
+
+            <div class="field-row">
+              <div class="field grow">
+                <label for="srv-dir" data-i18n="srv.dir">โฟลเดอร์ Server</label>
+                <input type="text" id="srv-dir" class="input mono" />
+              </div>
+              <button class="btn btn-secondary align-end" id="btn-srv-load" data-i18n="srv.load">โหลดข้อมูล</button>
+            </div>
+
+            <div class="form-two mt-12">
+              <div class="field">
+                <label for="srv-host" data-i18n="srv.host">Host / IP สาธารณะหรือ LAN</label>
+                <input type="text" id="srv-host" class="input mono" placeholder="เช่น 192.168.1.50 หรือ vpn.ctf.local" />
+              </div>
+              <div class="field">
+                <label for="srv-port" data-i18n="srv.port">Port</label>
+                <input type="number" id="srv-port" class="input mono" value="1194" min="1" max="65535" />
+              </div>
+              <div class="field">
+                <label for="srv-proto" data-i18n="srv.proto">Protocol</label>
+                <select id="srv-proto" class="input">
+                  <option value="udp">UDP (แนะนำ)</option>
+                  <option value="tcp">TCP</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="srv-vpn-sub" data-i18n="srv.vpnSub">VPN Tunnel Subnet</label>
+                <input type="text" id="srv-vpn-sub" class="input mono" value="10.8.0.0/24" />
+              </div>
+              <div class="field span-2">
+                <label for="srv-lab-cidrs" data-i18n="srv.labCidrs">CTF Lab CIDRs ที่จะ push ให้ Client (คั่นด้วย ,)</label>
+                <input type="text" id="srv-lab-cidrs" class="input mono" placeholder="เช่น 10.10.0.0/16, 172.20.0.0/24" />
+              </div>
+              <div class="field">
+                <label for="srv-iface" data-i18n="srv.iface">Interface (Linux, ไม่บังคับ)</label>
+                <input type="text" id="srv-iface" class="input mono" placeholder="eth0" />
+              </div>
+              <div class="field">
+                <label for="srv-keytype" data-i18n="srv.keyType">ชนิดกุญแจ PKI</label>
+                <select id="srv-keytype" class="input">
+                  <option value="ec">ECDSA P-256 (เร็ว, ไฟล์เล็ก)</option>
+                  <option value="rsa">RSA-2048</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="form-grid mt-12">
+              <label class="switch-row">
+                <span>
+                  <strong data-i18n="srv.nat">เปิด NAT (MASQUERADE)</strong>
+                  <small data-i18n="srv.natSub">ให้ Client ping เข้า Lab ได้ทันทีโดยไม่ต้องเพิ่ม route ที่เครื่อง Lab</small>
+                </span>
+                <input type="checkbox" class="toggle" id="srv-nat" checked />
+              </label>
+              <label class="switch-row">
+                <span>
+                  <strong data-i18n="srv.c2c">อนุญาต client-to-client</strong>
+                  <small data-i18n="srv.c2cSub">ให้ผู้เล่นที่ต่อ VPN ping หากันเองได้</small>
+                </span>
+                <input type="checkbox" class="toggle" id="srv-c2c" />
+              </label>
+            </div>
+
+            <div class="btn-row mt-16">
+              <button class="btn btn-primary" id="btn-srv-init" data-i18n="srv.initBtn">สร้าง Server &amp; PKI</button>
+              <button class="btn btn-secondary" id="btn-srv-conf" disabled data-i18n="srv.viewConf">ดู server.conf</button>
+              <button class="btn btn-secondary" id="btn-srv-fw" disabled data-i18n="srv.viewFw">สคริปต์ Firewall</button>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-head">
+              <h3 data-i18n="srv.clientsTitle">ออกไฟล์ .ovpn &amp; จัดการสิทธิ์</h3>
+              <span class="chip chip-muted" id="srv-health-chip">ยังไม่ได้โหลด</span>
+            </div>
+
+            <div id="srv-stats-bar" class="srv-stats" hidden></div>
+
+            <div class="add-client-bar">
+              <input type="text" id="new-client-name" class="input mono" placeholder="ชื่อ Client (เช่น player1)" />
+              <input type="text" id="new-client-ip" class="input mono" placeholder="Static IP (เช่น 10.8.0.10)" />
+              <input type="number" id="new-client-days" class="input mono w-90" value="365" min="1" max="3650" title="Days" />
+              <button class="btn btn-primary" id="btn-add-client" data-i18n="srv.issueBtn">ออก .ovpn</button>
+            </div>
+
+            <div class="table-wrap mt-12">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th data-i18n="srv.colName">ชื่อ</th>
+                    <th data-i18n="srv.colStatus">สถานะ</th>
+                    <th data-i18n="srv.colExpires">หมดอายุ</th>
+                    <th class="text-right" data-i18n="srv.colActions">จัดการ</th>
+                  </tr>
+                </thead>
+                <tbody id="srv-clients-tbody">
+                  <tr><td colspan="4" class="empty-cell">ยังไม่มีข้อมูล Server — กด “สร้าง Server &amp; PKI” หรือ “โหลดข้อมูล”</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB: NETWORK & PING -->
+      <section class="tab-panel" id="tab-network">
+        <div class="card">
+          <div class="card-head">
+            <h3 data-i18n="net.pingTitle">ทดสอบ Ping Matrix</h3>
+            <span class="chip chip-emerald" data-i18n="net.autoLan">รวม LAN Gateway อัตโนมัติ</span>
+          </div>
+          <div class="field-row">
+            <input type="text" id="ping-targets-input" class="input mono grow" placeholder="ใส่ IP/Host ที่ต้องการ ping คั่นด้วย , เช่น 10.8.0.1, 10.10.10.10, 1.1.1.1" />
+            <button class="btn btn-primary" id="btn-run-ping" data-i18n="net.runPing">เริ่ม Ping</button>
+          </div>
+          <div class="ping-results mt-16" id="ping-results"></div>
+        </div>
+
+        <div class="card mt-16">
+          <div class="card-head">
+            <h3 data-i18n="net.ifacesTitle">Network Interfaces ที่ตรวจพบ</h3>
+          </div>
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Interface</th>
+                  <th>IPv4 / Prefix</th>
+                  <th>Subnet</th>
+                  <th>Gateway</th>
+                  <th>Type</th>
+                </tr>
+              </thead>
+              <tbody id="ifaces-tbody"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB: DOCTOR -->
+      <section class="tab-panel" id="tab-doctor">
+        <div class="card">
+          <div class="card-head">
+            <div>
+              <h3 data-i18n="doc.title">ตรวจสอบความพร้อมระบบ (Doctor)</h3>
+              <p class="card-sub" data-i18n="doc.sub">เช็ค OpenVPN, /dev/net/tun, สิทธิ์ Admin/root, Firewall, PKI และปัญหา IP ชนวง LAN</p>
+            </div>
+            <button class="btn btn-primary" id="btn-run-doctor" data-i18n="doc.runBtn">รันตรวจสอบ</button>
+          </div>
+          <div class="doctor-summary mt-12" id="doctor-summary" hidden></div>
+          <div class="doctor-list mt-12" id="doctor-list"></div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Modal for config/script preview -->
+  <div class="modal-backdrop" id="modal" hidden>
+    <div class="modal-card">
+      <div class="modal-head">
+        <h3 id="modal-title">Preview</h3>
+        <div class="btn-row-tight">
+          <button class="btn btn-secondary btn-sm" id="modal-copy" data-i18n="common.copy">คัดลอก</button>
+          <button class="btn-ghost btn-sm" id="modal-close">✕</button>
+        </div>
+      </div>
+      <pre class="code-viewer" id="modal-body"></pre>
+    </div>
+  </div>
+
+  <!-- Toast container -->
+  <div class="toast-stack" id="toast-stack"></div>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>
